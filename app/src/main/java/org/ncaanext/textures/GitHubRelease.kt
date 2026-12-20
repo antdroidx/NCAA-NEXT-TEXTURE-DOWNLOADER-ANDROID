@@ -18,7 +18,7 @@ object GitHubRelease {
     private const val API = "https://api.github.com/repos/$REPO"
     private const val USER_AGENT = "NCAA-NEXT-Texture-Downloader-Android"
     private const val MAX_ENTRIES = 200_000
-    private const val MAX_DEPTH = 16
+    private const val MAX_DEPTH = 24
 
     /** Cached by tag so one review can cover later download attempts. */
     private val manifests = HashMap<String, TextureManifest>()
@@ -56,7 +56,7 @@ object GitHubRelease {
     private fun entries(revision: String): List<TextureEntry> {
         var sha = revision
         for (part in DESTINATION.split('/')) {
-            val level = tree(sha)
+            val level = tree(sha, false)
             var found: String? = null
             for (row in rows(level)) {
                 if (row.optString("path") == part && row.optString("type") == "tree") { found = row.optString("sha"); break }
@@ -69,6 +69,12 @@ object GitHubRelease {
         return collected.sortedBy { it.path }
     }
 
+    /**
+     * GitHub truncates large recursive tree responses, so results are never
+     * trusted blindly: an untruncated response is flattened directly, and a
+     * truncated one is re-walked one directory at a time until every leaf is a
+     * non-truncated listing. This mirrors the NCAA NEXT Android installer.
+     */
     private fun collect(sha: String, prefix: String, out: ArrayList<TextureEntry>, depth: Int) {
         require(depth <= MAX_DEPTH) { "Texture folders are nested too deeply." }
         val recursive = tree(sha, true)
@@ -79,7 +85,6 @@ object GitHubRelease {
             }
             return
         }
-        // GitHub truncated the recursive response; walk one directory at a time.
         val directory = tree(sha, false)
         require(!directory.optBoolean("truncated")) { "Incomplete GitHub directory listing. Retry later." }
         for (row in rows(directory)) {
@@ -87,12 +92,29 @@ object GitHubRelease {
             val type = row.optString("type")
             val child = "$prefix$name"
             when (type) {
-                "tree" -> collect(row.optString("sha"), "$child/", out, depth + 1)
+                "tree" -> walkFolder(row.optString("sha"), "$child/", out, depth + 1)
                 "blob" -> {
                     val size = row.optLong("size", -1L)
                     if (size >= 0) add(child, row.optString("sha"), size, out)
                     else add(child, row.optString("sha"), blobSize(row.optString("sha"), child), out)
                 }
+                else -> error("Unsupported texture repository entry: $child")
+            }
+        }
+    }
+
+    /** One directory at a time; no recursive trust required for correctness. */
+    private fun walkFolder(sha: String, prefix: String, out: ArrayList<TextureEntry>, depth: Int) {
+        require(depth <= MAX_DEPTH) { "Texture folders are nested too deeply." }
+        val directory = tree(sha, false)
+        require(!directory.optBoolean("truncated")) { "Incomplete GitHub directory listing. Retry later." }
+        for (row in rows(directory)) {
+            val name = row.optString("path")
+            val type = row.optString("type")
+            val child = "$prefix$name"
+            when (type) {
+                "tree" -> walkFolder(row.optString("sha"), "$child/", out, depth + 1)
+                "blob" -> add(child, row.optString("sha"), row.optLong("size", -1L), out)
                 else -> error("Unsupported texture repository entry: $child")
             }
         }
