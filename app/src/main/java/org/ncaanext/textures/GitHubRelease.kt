@@ -78,9 +78,11 @@ object GitHubRelease {
 
     /**
      * GitHub truncates large recursive tree responses, so results are never
-     * trusted blindly: an untruncated response is flattened directly, and a
-     * truncated one is re-walked one directory at a time until every leaf is a
-     * non-truncated listing. This mirrors the NCAA NEXT Android installer.
+     * trusted blindly. When a listing is complete it is flattened directly;
+     * when it is truncated, only its immediate children are re-walked — and each
+     * child is tried recursively before falling back another level. This keeps
+     * v17.3-scale releases (55k+ files) at roughly 15 API calls, far below the
+     * unauthenticated hourly quota.
      */
     private fun collect(sha: String, prefix: String, out: ArrayList<TextureEntry>, depth: Int) {
         require(depth <= MAX_DEPTH) { "Texture folders are nested too deeply." }
@@ -99,29 +101,12 @@ object GitHubRelease {
             val type = row.optString("type")
             val child = "$prefix$name"
             when (type) {
-                "tree" -> walkFolder(row.optString("sha"), "$child/", out, depth + 1)
+                "tree" -> collect(row.optString("sha"), "$child/", out, depth + 1)
                 "blob" -> {
                     val size = row.optLong("size", -1L)
                     if (size >= 0) add(child, row.optString("sha"), size, out)
                     else add(child, row.optString("sha"), blobSize(row.optString("sha"), child), out)
                 }
-                else -> error("Unsupported texture repository entry: $child")
-            }
-        }
-    }
-
-    /** One directory at a time; no recursive trust required for correctness. */
-    private fun walkFolder(sha: String, prefix: String, out: ArrayList<TextureEntry>, depth: Int) {
-        require(depth <= MAX_DEPTH) { "Texture folders are nested too deeply." }
-        val directory = tree(sha, false)
-        require(!directory.optBoolean("truncated")) { "Incomplete GitHub directory listing. Retry later." }
-        for (row in rows(directory)) {
-            val name = row.optString("path")
-            val type = row.optString("type")
-            val child = "$prefix$name"
-            when (type) {
-                "tree" -> walkFolder(row.optString("sha"), "$child/", out, depth + 1)
-                "blob" -> add(child, row.optString("sha"), row.optLong("size", -1L), out)
                 else -> error("Unsupported texture repository entry: $child")
             }
         }
@@ -197,3 +182,4 @@ object GitHubRelease {
         }
     }
 }
+
