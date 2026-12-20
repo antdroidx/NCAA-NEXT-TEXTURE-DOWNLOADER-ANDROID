@@ -10,8 +10,8 @@ android {
         applicationId = "org.ncaanext.textures"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
     signingConfigs {
         create("local") {
@@ -36,3 +36,4 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }
+

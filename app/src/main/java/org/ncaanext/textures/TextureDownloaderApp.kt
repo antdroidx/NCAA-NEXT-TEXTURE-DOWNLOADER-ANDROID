@@ -139,8 +139,18 @@ class MainActivity : Activity() {
 
     private fun requestAccess() {
         if (Build.VERSION.SDK_INT >= 30) {
-            startActivity(android.content.Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                android.net.Uri.parse("package:$packageName")))
+            try {
+                // Preferred: this app's own manage-storage page (toggle at top).
+                startActivity(android.content.Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.parse("package:$packageName")))
+            } catch (first: Exception) {
+                try {
+                    // Fallback for vendor builds that drop the per-app page.
+                    startActivity(android.content.Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                } catch (second: Exception) {
+                    showError("Open Settings > Apps > NCAA NEXT Textures > Permissions > Files and media, and allow Manage all files.")
+                }
+            }
         } else {
             requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE,
                 android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 2)
@@ -360,4 +370,5 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 }
+
 
