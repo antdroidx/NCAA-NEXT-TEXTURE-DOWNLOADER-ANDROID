@@ -22,6 +22,15 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NEXT_TEXTURES_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NEXT_TEXTURES_STORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$STORE_PASSWORD"
+          mkdir -p "$HOME/.android"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
       - name: Build release APK
         run: ./gradlew --no-daemon :app:assembleRelease --console=plain
       - name: Verify APK
@@ -54,3 +63,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "NCAA NEXT Texture Downloader $GITHUB_REF_NAME" \
             --notes 'Android APK. Choose your NCAA NEXT Android (ARMSX2) data folder, pick a release from ncaanext/ncaa-next-27, check, then download textures. Replaced originals are backed up.'
+
+
