@@ -25,7 +25,8 @@ object GitHubRelease {
 
     @Synchronized
     fun manifest(tag: String): TextureManifest = manifests.getOrPut(tag) {
-        TextureManifest(revision(tag), entries(commit(tag)))
+        val commit = resolve(tag)
+        TextureManifest(commit, entries(commit))
     }
 
     @Synchronized
@@ -41,17 +42,23 @@ object GitHubRelease {
         return tags
     }
 
+    /**
+     * "latest" resolves through the releases listing; an explicit tag resolves
+     * directly. Both return an immutable commit SHA that binds every download.
+     */
+    fun resolve(choice: String): String = when (choice) {
+        "latest" -> commitOf(list().first())
+        else -> commitOf(choice)
+    }
+
     /** The immutable commit a release tag points to; downloads bind to this revision. */
-    fun commit(tag: String): String {
+    private fun commitOf(tag: String): String {
         require(tag.matches(Regex("v[0-9]+\\.[0-9]+.*"))) { "Unsupported release tag: $tag" }
         val json = get("$API/commits/$tag")
         val sha = JSONObject(json).optString("sha")
         require(sha.matches(Regex("[0-9a-f]{40}"))) { "Could not resolve release tag: $tag" }
         return sha
     }
-
-    private fun revision(choice: String): String =
-        if (choice == "latest") commit(list().first()) else commit(choice)
 
     private fun entries(revision: String): List<TextureEntry> {
         var sha = revision
